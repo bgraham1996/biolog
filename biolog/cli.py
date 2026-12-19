@@ -116,8 +116,9 @@ def _request_from_args(args: argparse.Namespace) -> ingest.IngestRequest:
     )
 
 
-def _prompt_missing(cfg: Config, req: ingest.IngestRequest, candidates: list[str]) -> None:
+def _prompt_missing(cfg: Config, req: ingest.IngestRequest, insp) -> None:
     """Ask for each required value that's still missing, offering the guesses."""
+    candidates = insp.accessions
     if not req.accessions:
         if candidates:
             print(f"Accessions found in file names: {', '.join(candidates[:8])}")
@@ -128,6 +129,7 @@ def _prompt_missing(cfg: Config, req: ingest.IngestRequest, candidates: list[str
                 req.source = ingest.accession_source(acc)
             if req.data_type is None:
                 req.data_type = ingest.accession_data_type(acc)
+            ingest.fill_from_report(insp, req)
     if not req.source:
         req.source = _ask("Source", None, cfg.sources)
     if not req.data_type:
@@ -183,7 +185,7 @@ def cmd_add(cfg: Config, args: argparse.Namespace) -> int:
         raise IngestError(f"cannot ingest {args.path}:\n  - " + "\n  - ".join(insp.problems))
     req = ingest.apply_guesses(insp, req, confident_only=not interactive)
     if interactive and ingest.missing(req):
-        _prompt_missing(cfg, req, insp.accessions)
+        _prompt_missing(cfg, req, insp)
     extras = ingest.extra_accessions(insp, req) if req.accessions else []
     if extras and not args.no_extra_accessions:
         if not interactive or _confirm(

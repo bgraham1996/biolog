@@ -7,6 +7,7 @@ names, picks up published md5 checksum files, and flags things ingest refuses
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -101,6 +102,25 @@ def accession_data_type(acc: str) -> str | None:
     return _NAMESPACE_DATA_TYPE.get(accession_namespace(acc) or "")
 
 
+_ASSEMBLY = re.compile(r"GC([AF])_(\d{9}\.\d+)")
+
+
+def assembly_pair_primary(candidates: list[str]) -> str | None:
+    """The primary for a download that names one assembly under both its accessions.
+
+    NCBI ships an assembly's GenBank (`GCA_n.v`) and RefSeq (`GCF_n.v`) records
+    together. When every candidate is one of those two for the same `n.v`, it's one
+    assembly, not an ambiguity: the GenBank accession (the original submission) is
+    the primary and the RefSeq one becomes secondary. Anything else returns None.
+    """
+    parsed = [_ASSEMBLY.fullmatch(c) for c in candidates]
+    if not candidates or not all(parsed):
+        return None
+    if len({m.group(2) for m in parsed}) != 1:
+        return None
+    return next((c for c in candidates if c.startswith("GCA_")), candidates[0])
+
+
 def find_accessions(text: str) -> list[str]:
     """Accession-like substrings in a file or directory name, in order of appearance."""
     found: list[tuple[int, str]] = []
@@ -158,6 +178,63 @@ def parse_checksum_file(path: Path, rel_dir: str) -> dict[str, str]:
 
 
 # --------------------------------------------------------------------------- #
+# NCBI datasets reports
+# --------------------------------------------------------------------------- #
+
+NCBI_REPORT_NAME = "assembly_data_report.jsonl"
+
+
+@dataclass(frozen=True)
+class AssemblyReport:
+    """What an NCBI datasets download says about one assembly, from its own report."""
+
+    accession: str
+    organism: str | None = None
+    taxid: int | None = None
+    assembly_name: str | None = None
+    assembly_level: str | None = None
+    paired_accession: str | None = None
+
+    @property
+    def title(self) -> str | None:
+        if not self.assembly_name:
+            return None
+        return self.assembly_name + (f" ({self.assembly_level})" if self.assembly_level else "")
+
+
+def parse_assembly_report(path: Path) -> dict[str, AssemblyReport]:
+    """Reports by accession from `assembly_data_report.jsonl`. Unreadable lines are skipped."""
+    out: dict[str, AssemblyReport] = {}
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or not isinstance(d.get("accession"), str):
+            continue
+        org = d.get("organism") if isinstance(d.get("organism"), dict) else {}
+        info = d.get("assemblyInfo") if isinstance(d.get("assemblyInfo"), dict) else {}
+        taxid = org.get("taxId")
+        out[d["accession"]] = AssemblyReport(
+            accession=d["accession"],
+            organism=org.get("organismName") if isinstance(org.get("organismName"), str) else None,
+            taxid=taxid if isinstance(taxid, int) and not isinstance(taxid, bool) and taxid > 0
+            else None,
+            assembly_name=info.get("assemblyName") if isinstance(info.get("assemblyName"), str)
+            else None,
+            assembly_level=info.get("assemblyLevel") if isinstance(info.get("assemblyLevel"), str)
+            else None,
+            paired_accession=d.get("pairedAccession") if isinstance(d.get("pairedAccession"), str)
+            else None,
+        )
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # operating-system metadata (not data)
 # --------------------------------------------------------------------------- #
 
@@ -211,6 +288,13 @@ class Inspection:
     name_accession: str | None = None  # the one accession in the source's own name, if any
     md5: dict[str, str] = field(default_factory=dict)  # rel path -> published md5
     ignored: list[str] = field(default_factory=list)  # OS metadata left out ("dir/" for dirs)
+    reports: dict[str, AssemblyReport] = field(default_factory=dict)  # NCBI, by accession
+
+    def report_for(self, accession: str) -> AssemblyReport | None:
+        """NCBI's report for `accession`, or for its GenBank/RefSeq twin."""
+        if accession in self.reports:
+            return self.reports[accession]
+        return next((r for r in self.reports.values() if r.paired_accession == accession), None)
     problems: list[str] = field(default_factory=list)  # reasons ingest must refuse
 
     @property
@@ -278,6 +362,8 @@ def inspect(src: str | Path) -> Inspection:
             names_for_accessions.append(name)
             if is_checksum_name(name):
                 checksum_files.append((full, rel_dir))
+            if name == NCBI_REPORT_NAME:
+                insp.reports.update(parse_assembly_report(full))
     if not insp.files and not insp.problems:
         insp.problems.append(f"{src} contains no files")
 

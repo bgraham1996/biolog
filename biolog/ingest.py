@@ -32,7 +32,7 @@ from .db import datasets_with_accession, find_dataset, insert_dataset, open_db, 
 from .errors import IngestError
 from .hashing import Digest, copy_hashing, hash_file
 from .inspection import (Inspection, accession_data_type, accession_namespace,
-                         accession_source, inspect, is_os_metadata)
+                         accession_source, assembly_pair_primary, inspect, is_os_metadata)
 from .model import SLUG, Accession, Dataset, FileEntry
 from .progress import NullProgress
 
@@ -86,22 +86,50 @@ def apply_guesses(insp: Inspection, req: IngestRequest, *, confident_only: bool)
     """Fill gaps in `req` from what inspection found.
 
     The primary accession is guessed confidently when the source's own name is an
-    accession (`GCA_000004695.1/`) or when only one candidate was found anywhere.
+    accession (`GCA_000004695.1/`), when only one candidate was found anywhere, or
+    when the candidates are one NCBI assembly's GenBank/RefSeq pair (GCA wins).
     Otherwise only interactive callers (`confident_only=False`) take the first
-    candidate, and the user still confirms the plan.
+    candidate, and the user still confirms the plan. Organism, taxid, title and
+    source URL then come from an NCBI report in the download, if there is one.
     """
     req = replace(req, accessions=list(req.accessions), tags=list(req.tags))
     if not req.accessions and insp.accessions:
+        pair = assembly_pair_primary(insp.accessions)
         if insp.name_accession:
             req.accessions = [insp.name_accession]
+        elif pair:
+            req.accessions = [pair]
         elif len(insp.accessions) == 1 or not confident_only:
             req.accessions = [insp.accessions[0]]
+    fill_from_report(insp, req)
     if req.source is None and req.accessions:
         req.source = accession_source(req.accessions[0])
     if req.data_type is None:
         req.data_type = insp.guessed_data_type() or (
             accession_data_type(req.accessions[0]) if req.accessions else None)
     return req
+
+
+def fill_from_report(insp: Inspection, req: IngestRequest) -> None:
+    """Fill organism, taxid, title and source URL from the download's own NCBI report.
+
+    Only empty fields are filled: anything given on the command line wins. The
+    report must describe the primary accession (or its GenBank/RefSeq twin), so a
+    report that happens to sit in an unrelated download is never applied.
+    """
+    if not req.accessions:
+        return
+    report = insp.report_for(req.accessions[0])
+    if report is None:
+        return
+    if req.organism is None:
+        req.organism = report.organism
+    if req.taxid is None:
+        req.taxid = report.taxid
+    if req.title is None:
+        req.title = report.title
+    if req.source_url is None and req.accessions[0].startswith(("GCA_", "GCF_")):
+        req.source_url = f"https://www.ncbi.nlm.nih.gov/datasets/genome/{req.accessions[0]}/"
 
 
 def extra_accessions(insp: Inspection, req: IngestRequest) -> list[str]:

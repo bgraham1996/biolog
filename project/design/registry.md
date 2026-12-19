@@ -443,6 +443,23 @@ empty, data root on local ext4. Two problems, fixed in 0.1.1:
 - Also: the data type is now implied by the primary accession when nothing else decides it
   (GCA_/GCF_ → genome, UP… → proteome, SRR/ERR/DRR → reads).
 
+## Second real ingest: NCBI downloads need no hints (0.1.2, 2026-12-19)
+
+A download of `GCA_000015665.1` (*Prochlorococcus marinus* MIT 9515) arrived as a folder called
+`ncbi_dataset`, so there was no accession in the folder name to pick the primary. With `-y`, biolog
+refused (two candidates), and organism and taxid had to be typed in although the download carries
+them. Fixed in 0.1.2:
+
+- **A GenBank/RefSeq pair is one assembly.** When every candidate is `GCA_n.v` or `GCF_n.v` for the
+  same `n.v`, the GCA accession is a confident primary and the GCF one is secondary
+  (`inspection.assembly_pair_primary`).
+- **The download's own NCBI report fills metadata.** `assembly_data_report.jsonl` (written by NCBI
+  `datasets`) gives organism, taxid and assembly name/level, which become `organism`, `taxid` and
+  `title` (e.g. `ASM1566v1 (Complete Genome)`), plus a `source_url` to the NCBI datasets page. Only
+  empty fields are filled (flags win), and only from the record for the primary accession or its
+  twin, so an unrelated report is never applied. This covers much of phase 6 for NCBI downloads
+  without any network access; phase 6 (lookups) remains for downloads that carry no report.
+
 ## Deployment (2026-12-19)
 
 On the LAN server (`bg@10.0.0.1`, Ubuntu, systemd 255):

@@ -1,6 +1,6 @@
 [project]
 name = "biolog"
-version = "0.1.1"
+version = "0.1.2"
 description = "A registry for biological datasets on disk: manifests + a rebuildable SQLite index"
 readme = "README.md"
 license = "MIT"
