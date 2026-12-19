@@ -52,6 +52,20 @@ macOS metadata (`._*`, `.DS_Store`, `__MACOSX/`) out of the dataset.
 Long ingests and full verifies show a progress line (bytes, %, speed, current file) when run in a
 terminal; piped or scripted output stays clean.
 
+### Undo an ingest
+
+There's no unregister command yet. To take a dataset back out (its files are kept):
+
+```bash
+mkdir -p ~/incoming                                   # make sure the target exists first, or mv renames
+mv ~/biosets/<source>/<type>/<slug> ~/incoming/
+mv ~/incoming/<slug>/biolog.yaml ~/incoming/<slug>.old-biolog.yaml   # keep the old manifest aside
+biolog rebuild                                        # the index forgets it
+```
+
+For a dataset that's simply superseded, use `biolog retire` instead: it stays registered (so recorded
+paths keep working) but is flagged and hidden from `list`.
+
 ## HTTP API (read-only)
 
 ```bash

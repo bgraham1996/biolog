@@ -6,9 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A registry for biological datasets on the LAN server: one directory per dataset under a data
 root, a `biolog.yaml` manifest in each (the source of truth), and a SQLite index rebuilt from
-them. CLI + read-only FastAPI, installed on the server as a uv tool. Status (2026-12-19): v1
-phases 1–5 built and pushed (GitHub `bgraham1996/biolog`, branch `main`); real server test, then
-phase 6 (ENA/NCBI lookup). Docs: `README.md`,
+them. CLI + read-only FastAPI, installed on the server as a uv tool. Status (2026-12-19): 0.1.1
+deployed on the LAN server (CLI + API service on :8765, first dataset registered; see the design
+doc's *Deployment* section). GitHub `bgraham1996/biolog`, branch `main`. Next: a cross-disk
+read-set test, then phase 6 (ENA/NCBI lookup). Docs: `README.md`,
 `project/design/registry.md`, `project/vault/docs/overview.md`, `project/vault/wiki/design.md`.
 
 Python 3.13 managed with [`uv`](https://docs.astral.sh/uv/). Run from inside this directory:

@@ -42,5 +42,5 @@ Rules the code keeps:
 - `db.py` uses the scaffold's `libs/db/sqlite.py`; built wheels carry a vendored copy
   (`biolog/_vendor/sqlite.py`) instead of a top-level `libs`.
 
-Tests: `uv run pytest --ignore tests/test_devenv.py` (221, offline, `tmp_path` data roots). The
+Tests: `uv run pytest --ignore tests/test_devenv.py` (231, offline, `tmp_path` data roots). The
 `registry` fixture in `tests/conftest.py` ingests three real datasets for query/verify/API tests.

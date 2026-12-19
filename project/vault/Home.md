@@ -23,4 +23,7 @@ read-only API.
   manifests, index + `rebuild`; ingest; `list`/`search`/`show`/`path`/`verify`/`retire`; uv-tool
   packaging + `config init`; `biolog serve` API. 213 tests.
 - 2026-12-19 — Progress output for long ingests/verifies, systemd unit for `serve`; committed to
-  `main` and pushed to GitHub (`bgraham1996/biolog`). 221 tests. Not yet on the server.
+  `main` and pushed to GitHub (`bgraham1996/biolog`).
+- 2026-12-19 — First real ingest found two gaps (macOS `._*` files recorded as data; the `GCF_`
+  twin accession missed), fixed in 0.1.1. Deployed on the server: CLI, API service on :8765
+  (firewalled to the Mac's link), first dataset registered and verified. 231 tests.

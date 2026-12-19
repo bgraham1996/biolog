@@ -51,9 +51,10 @@ biolog retire SRR1234567 --reason "superseded"
 
 ## Status (2026-12-19)
 
-Phases 1–5 of the v1 plan are built and tested (core, ingest, query and integrity, packaging, API),
-plus progress output and a systemd unit for the API (2026-12-19). On GitHub
-(`bgraham1996/biolog`); not yet installed on the server. Phase 6 (filling organism/taxid/title from ENA/NCBI
+Phases 1–5 of the v1 plan are built and tested (core, ingest, query and integrity, packaging, API).
+Version 0.1.1 is installed on the server with the API running as a service (reachable from the Mac
+at `http://10.0.0.1:8765`), and the first dataset (`GCA_000004695.1`, *D. discoideum*) is
+registered. Code on GitHub (`bgraham1996/biolog`). Phase 6 (filling organism/taxid/title from ENA/NCBI
 during ingest) is next. Registering downloads already on the server in place (`adopt`) is
 deferred to a later cycle.
 

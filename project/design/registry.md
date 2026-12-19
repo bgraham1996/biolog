@@ -1,8 +1,8 @@
 # Registry v1 — design
 
-Status: **phases 1–5 built 2026-12-18**, plus progress output and a systemd unit 2026-12-19
-(`biolog/`; see *As built*). Phase 6 (ENA/NCBI lookup) to do; the server install itself is the
-user's step. No board item yet.
+Status: **phases 1–5 built 2026-12-18; 0.1.1 deployed on the server 2026-12-19** (CLI + API
+service; see *As built*, *Findings* and *Deployment*). Still to test: a cross-disk read-set ingest.
+Phase 6 (ENA/NCBI lookup) to do. No board item yet.
 
 ## Goal
 
@@ -208,6 +208,9 @@ server, not on an NFS/SMB mount, because SQLite locking over network filesystems
 - Write endpoints on the API, auth.
 - A TUI browser (the `ux` extra makes this cheap later).
 - Syncing a summary into the Immrama vault (via `neo-juno` style).
+- `biolog unregister <ref>`: move a dataset folder out of the data root, drop its manifest and update
+  the index, never deleting data (suggested 2026-12-19 after a manual undo went wrong; see
+  *Deployment*). Until then the README documents the manual steps.
 
 ## Build plan
 
@@ -439,6 +442,29 @@ empty, data root on local ext4. Two problems, fixed in 0.1.1:
   now guessed confidently when the folder's own name is an accession, even with several candidates.
 - Also: the data type is now implied by the primary accession when nothing else decides it
   (GCA_/GCF_ → genome, UP… → proteome, SRR/ERR/DRR → reads).
+
+## Deployment (2026-12-19)
+
+On the LAN server (`bg@10.0.0.1`, Ubuntu, systemd 255):
+
+- **Install:** `uv tool install git+https://github.com/bgraham1996/biolog` → `~/.local/bin/biolog`,
+  0.1.1. Config at `~/.config/biolog/config.yaml` from `biolog config init`; data root `~/biosets`
+  on the root ext4 volume (local, as SQLite needs).
+- **API service:** `deploy/biolog.service` as a systemd user unit, enabled, with lingering on
+  (`loginctl enable-linger bg`) so it survives logout and reboot. ufw is active on the server; the
+  rule allows 8765/tcp from `10.0.0.0/24` only (the direct link to the Mac). The server is also on
+  a wifi LAN (`192.168.0.0/24`) and Tailscale, deliberately left closed because the API has no
+  authentication. Checked from the Mac: every endpoint, 404s, 405 for writes, `/docs`.
+- **First dataset:** `GCA_000004695.1` (*D. discoideum*), registered with 0.1.1 after the fixes in
+  *Findings*: GCA primary + GCF secondary, 11 files, 15 macOS files ignored, 9 published md5s
+  matched, full verify clean.
+- **Two operational lessons:**
+  - Undoing a registration by hand went wrong: `mv <dataset> ~/incoming/` with no `~/incoming`
+    renamed the dataset folder to `~/incoming`. No data was lost (all hashes re-checked) and it was
+    repaired with moves only, but it's an argument for a `biolog unregister` command (listed under
+    *Out of scope / later*). The README now documents the safe manual steps.
+  - `sudo` on the server can't be run through Claude Code's `!` prefix (no terminal for the
+    password prompt); privileged steps have to be run by the user in their own terminal.
 
 ## Open questions
 
