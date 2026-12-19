@@ -81,6 +81,10 @@ journalctl --user -u biolog -f           # logs
 
 After `uv tool upgrade biolog`, run `systemctl --user restart biolog`.
 
+If the server runs a firewall (ufw), open the port to your LAN only, for example
+`sudo ufw allow from 10.0.0.0/24 to any port 8765 proto tcp`. The API has no authentication, so
+don't open it to every interface.
+
 ## Develop
 
 ```bash
