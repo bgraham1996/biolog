@@ -417,6 +417,29 @@ Where the build differs from, or adds to, the design:
   `loginctl enable-linger` to survive logout), documented in the README.
 - The repo now lives on GitHub (`biolog`), default branch `main`.
 
+## Findings from the first real ingest (2026-12-19)
+
+The first ingest on the server (`GCA_000004695.1`, *Dictyostelium discoideum*, an NCBI datasets
+folder) registered correctly: right layout path, all 9 published md5s in `md5sum.txt` checked and
+matched (confirmed independently with `md5sum -c`), sha256 recorded, quick verify clean, staging
+empty, data root on local ext4. Two problems, fixed in 0.1.1:
+
+- **macOS metadata recorded as data.** The folder had been copied off the Mac and carried 13
+  AppleDouble `._*` files (`._genomic.gtf`, …), which were recorded as dataset files, some even
+  labelled `fasta`/`gtf` by name, so `biolog path … -f fasta` would have returned them.
+  *Fix:* inspection leaves out `.DS_Store`, `._*` files that really are AppleDouble (checked by the
+  `00 05 16 07` magic number, not the name alone) and `__MACOSX/` (plus `.Spotlight-V100`,
+  `.Trashes`, `.fseventsd`, `.TemporaryItems`). They aren't recorded or copied; with a rename they
+  ride along untouched and `verify` ignores them (no `extra_file`/`orphan`); a cross-filesystem move
+  deletes them from the source along with the files it took. The plan prints how many were ignored.
+- **Only one accession recorded.** NCBI downloads carry the RefSeq twin (`GCF_…`) of a GenBank
+  assembly, but only the first candidate became an accession, so `biolog path GCF_000004695.1`
+  found nothing. *Fix:* other accessions found in file names are added as secondary accessions
+  (asked interactively, automatic with `--yes`, off with `--no-extra-accessions`). The primary is
+  now guessed confidently when the folder's own name is an accession, even with several candidates.
+- Also: the data type is now implied by the primary accession when nothing else decides it
+  (GCA_/GCF_ → genome, UP… → proteome, SRR/ERR/DRR → reads).
+
 ## Open questions
 
 None at 2026-12-19.

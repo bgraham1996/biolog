@@ -29,6 +29,7 @@ from . import manifest
 from .config import Config
 from .errors import ManifestError
 from .hashing import hash_file
+from .inspection import is_os_metadata, is_os_metadata_dir
 from .progress import NullProgress
 from .query import Entry, load, open_registry, resolve
 from .rebuild import find_manifests, reserved_dirs
@@ -193,7 +194,7 @@ def _check_dataset(conn: sqlite3.Connection, entry: Entry, report: VerifyReport,
 
     listed = {f.path for f in files}
     for rel in _files_under(path):
-        if rel != manifest.MANIFEST_NAME and rel not in listed:
+        if rel != manifest.MANIFEST_NAME and rel not in listed and not is_os_metadata(path / rel):
             add("extra_file", path / rel, "file is not in the manifest")
     return matched
 
@@ -231,9 +232,10 @@ def _parse_time(value: str) -> dt.datetime | None:
 
 
 def _files_under(root: Path) -> list[str]:
+    """Every file below `root`, skipping OS metadata directories (`__MACOSX/`, …)."""
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames.sort()
+        dirnames[:] = sorted(d for d in dirnames if not is_os_metadata_dir(d))
         rel_dir = Path(dirpath).relative_to(root)
         for name in sorted(filenames):
             out.append((rel_dir / name).as_posix())
@@ -262,8 +264,10 @@ def _check_tree(cfg: Config, indexed: set[Path], report: VerifyReport) -> None:
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
         dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")
+                             and not is_os_metadata_dir(d)
                              and here / d not in reserved and here / d not in dataset_dirs)
-        visible = [f for f in filenames if not f.startswith(".")]
+        visible = [f for f in filenames
+                   if not f.startswith(".") and not is_os_metadata(here / f)]
         if visible:
             orphans[here] = len(visible)
     for where, n in orphans.items():

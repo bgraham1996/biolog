@@ -89,6 +89,18 @@ def accession_source(acc: str) -> str | None:
     return None
 
 
+# What an accession says about the data it names: an assembly is a genome, a UniProt
+# proteome id is a proteome, a sequencing run is reads.
+_NAMESPACE_DATA_TYPE = {"RefSeq": "genome", "GenBank": "genome", "UniProt": "proteome"}
+_RUN = re.compile(r"[SED]RR\d{6,}")
+
+
+def accession_data_type(acc: str) -> str | None:
+    if _RUN.fullmatch(acc):
+        return "reads"
+    return _NAMESPACE_DATA_TYPE.get(accession_namespace(acc) or "")
+
+
 def find_accessions(text: str) -> list[str]:
     """Accession-like substrings in a file or directory name, in order of appearance."""
     found: list[tuple[int, str]] = []
@@ -146,6 +158,40 @@ def parse_checksum_file(path: Path, rel_dir: str) -> dict[str, str]:
 
 
 # --------------------------------------------------------------------------- #
+# operating-system metadata (not data)
+# --------------------------------------------------------------------------- #
+
+# macOS writes these when a folder is copied to a non-Mac filesystem, archived or
+# browsed in Finder. They describe other files and are never part of a dataset.
+APPLEDOUBLE_MAGIC = b"\x00\x05\x16\x07"
+OS_METADATA_FILES = frozenset({".DS_Store"})
+OS_METADATA_DIRS = frozenset({"__MACOSX", ".Spotlight-V100", ".Trashes", ".fseventsd",
+                              ".TemporaryItems"})
+
+
+def is_os_metadata(path: Path) -> bool:
+    """True for `.DS_Store` and for `._name` files that really are AppleDouble files.
+
+    A `._` name alone isn't enough: the file must start with the AppleDouble magic
+    number, so a real data file that happens to be named `._something` is kept.
+    """
+    name = path.name
+    if name in OS_METADATA_FILES:
+        return True
+    if name.startswith("._"):
+        try:
+            with open(path, "rb") as fh:
+                return fh.read(4) == APPLEDOUBLE_MAGIC
+        except OSError:
+            return False
+    return False
+
+
+def is_os_metadata_dir(name: str) -> bool:
+    return name in OS_METADATA_DIRS
+
+
+# --------------------------------------------------------------------------- #
 # inspection
 # --------------------------------------------------------------------------- #
 
@@ -162,7 +208,9 @@ class Inspection:
     single_file: bool  # the source is one file, not a folder
     files: list[FoundFile] = field(default_factory=list)
     accessions: list[str] = field(default_factory=list)  # candidates, best first
+    name_accession: str | None = None  # the one accession in the source's own name, if any
     md5: dict[str, str] = field(default_factory=dict)  # rel path -> published md5
+    ignored: list[str] = field(default_factory=list)  # OS metadata left out ("dir/" for dirs)
     problems: list[str] = field(default_factory=list)  # reasons ingest must refuse
 
     @property
@@ -186,13 +234,16 @@ def inspect(src: str | Path) -> Inspection:
         name = src.name
         insp.files.append(FoundFile(name, src.stat().st_size, guess_format(name)))
         insp.accessions = find_accessions(name)
+        insp.name_accession = _only(find_accessions(name))
         if name == MANIFEST_NAME:
             insp.problems.append(f"{src} is a biolog manifest, not data")
+        if is_os_metadata(src):
+            insp.problems.append(f"{src} is a macOS metadata file, not data")
         return insp
     if not src.is_dir():
         return Inspection(src, False, problems=[f"{src} does not exist"])
 
-    insp = Inspection(src, False)
+    insp = Inspection(src, False, name_accession=_only(find_accessions(src.name)))
     names_for_accessions = [src.name]
     checksum_files: list[tuple[Path, str]] = []
     for dirpath, dirnames, filenames in os.walk(src):
@@ -201,7 +252,10 @@ def inspect(src: str | Path) -> Inspection:
         rel_dir = "" if rel_dir == "." else rel_dir
         dirnames.sort()
         for d in list(dirnames):
-            if (here / d).is_symlink():
+            if is_os_metadata_dir(d):
+                insp.ignored.append(_join(rel_dir, d) + "/")
+                dirnames.remove(d)
+            elif (here / d).is_symlink():
                 insp.problems.append(f"symlinked directory: {_join(rel_dir, d)}")
                 dirnames.remove(d)
         for name in sorted(filenames):
@@ -212,6 +266,9 @@ def inspect(src: str | Path) -> Inspection:
                 continue
             if not full.is_file():
                 insp.problems.append(f"not a regular file: {rel}")
+                continue
+            if is_os_metadata(full):
+                insp.ignored.append(rel)
                 continue
             if rel == MANIFEST_NAME:
                 insp.problems.append(
@@ -244,6 +301,10 @@ def inspect(src: str | Path) -> Inspection:
             if acc not in insp.accessions:
                 insp.accessions.append(acc)
     return insp
+
+
+def _only(items: list[str]) -> str | None:
+    return items[0] if len(items) == 1 else None
 
 
 def _join(rel_dir: str, name: str) -> str:

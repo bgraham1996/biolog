@@ -109,7 +109,7 @@ def test_interactive_prompts_and_confirm(cfg_file, data_root, tmp_path, monkeypa
     src.mkdir()
     (src / "proteins.faa").write_text(">p")
     monkeypatch.setattr(cli, "_stdin_is_tty", lambda: True)
-    answers = iter(["UP000005640", "proteome", "Homo sapiens", "y"])  # source is implied
+    answers = iter(["UP000005640", "Homo sapiens", "y"])  # source and type are implied
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     assert main(["--config", cfg_file, "add", str(src)]) == 0
     assert (data_root / "uniprot" / "proteome" / "UP000005640" / "proteins.faa").exists()

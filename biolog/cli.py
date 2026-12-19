@@ -126,6 +126,8 @@ def _prompt_missing(cfg: Config, req: ingest.IngestRequest, candidates: list[str
             req.accessions = [acc]
             if req.source is None:
                 req.source = ingest.accession_source(acc)
+            if req.data_type is None:
+                req.data_type = ingest.accession_data_type(acc)
     if not req.source:
         req.source = _ask("Source", None, cfg.sources)
     if not req.data_type:
@@ -161,6 +163,10 @@ def _print_plan(p: ingest.Plan, dry_run: bool) -> None:
     for key, value in rows:
         if value is not None:
             print(f"  {key:<12} {value}")
+    if p.inspection.ignored:
+        shown = ", ".join(p.inspection.ignored[:3]) + (" …" if len(p.inspection.ignored) > 3 else "")
+        print(f"  {'ignored':<12} {len(p.inspection.ignored)} macOS metadata item(s), not data "
+              f"({shown})")
     checked = sum(1 for f in ds.files if f.md5_source)
     print(f"  {'files':<12} {len(ds.files)} ({_human_size(p.inspection.total_size)})"
           + (f", {checked} with a published md5" if checked else ""))
@@ -178,6 +184,12 @@ def cmd_add(cfg: Config, args: argparse.Namespace) -> int:
     req = ingest.apply_guesses(insp, req, confident_only=not interactive)
     if interactive and ingest.missing(req):
         _prompt_missing(cfg, req, insp.accessions)
+    extras = ingest.extra_accessions(insp, req) if req.accessions else []
+    if extras and not args.no_extra_accessions:
+        if not interactive or _confirm(
+                f"Also record {', '.join(extras[:8])}{' …' if len(extras) > 8 else ''} "
+                "(found in file names) as secondary accessions?"):
+            req.accessions.extend(extras)
     p = ingest.plan(cfg, args.path, req)
     _print_plan(p, args.dry_run)
     if args.dry_run:
@@ -385,7 +397,9 @@ def build_parser() -> argparse.ArgumentParser:
     meta = p.add_argument_group("metadata")
     meta.add_argument("-a", "--accession", action="append", metavar="ACC",
                       help="accession; repeatable, the first is primary "
-                           "(default: guessed from file names)")
+                           "(default: guessed from the folder and file names)")
+    meta.add_argument("--no-extra-accessions", action="store_true",
+                      help="don't add other accessions found in file names as secondary ones")
     meta.add_argument("-s", "--source", help="ncbi, ena, sra, geo, ensembl, uniprot, other, … "
                                              "(default: implied by the primary accession)")
     meta.add_argument("-t", "--type", metavar="DATA_TYPE",

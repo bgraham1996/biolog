@@ -103,3 +103,12 @@ def test_refusals(tmp_path):
     linked.mkdir()
     (linked / "link.fa").symlink_to(reg / "a.fa")
     assert "symlink" in inspect(linked).problems[0]
+
+
+def test_accession_data_type():
+    from biolog.inspection import accession_data_type
+    assert accession_data_type("GCF_000001405.40") == "genome"
+    assert accession_data_type("GCA_000004695.1") == "genome"
+    assert accession_data_type("UP000005640") == "proteome"
+    assert accession_data_type("SRR1234567") == "reads"
+    assert accession_data_type("GSE12345") is None

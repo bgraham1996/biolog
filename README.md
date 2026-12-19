@@ -46,6 +46,9 @@ biolog rebuild                           # regenerate the index from the manifes
 ```
 
 `biolog <path>` is short for `biolog add <path>`. Run `biolog <command> --help` for every option.
+Ingest guesses the primary accession, source and data type from the folder and file names, adds
+other accessions it finds (e.g. the `GCF_` twin of a `GCA_` assembly) as secondary ones, and leaves
+macOS metadata (`._*`, `.DS_Store`, `__MACOSX/`) out of the dataset.
 Long ingests and full verifies show a progress line (bytes, %, speed, current file) when run in a
 terminal; piped or scripted output stays clean.
 

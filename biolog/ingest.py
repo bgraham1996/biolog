@@ -31,7 +31,8 @@ from .config import Config
 from .db import datasets_with_accession, find_dataset, insert_dataset, open_db, slug_taken
 from .errors import IngestError
 from .hashing import Digest, copy_hashing, hash_file
-from .inspection import Inspection, accession_namespace, accession_source, inspect
+from .inspection import (Inspection, accession_data_type, accession_namespace,
+                         accession_source, inspect, is_os_metadata)
 from .model import SLUG, Accession, Dataset, FileEntry
 from .progress import NullProgress
 
@@ -84,19 +85,33 @@ class Result:
 def apply_guesses(insp: Inspection, req: IngestRequest, *, confident_only: bool) -> IngestRequest:
     """Fill gaps in `req` from what inspection found.
 
-    With `confident_only` (non-interactive), an accession is only taken from file
-    names when exactly one candidate was found. Interactive callers pass False and
-    still let the user confirm the plan.
+    The primary accession is guessed confidently when the source's own name is an
+    accession (`GCA_000004695.1/`) or when only one candidate was found anywhere.
+    Otherwise only interactive callers (`confident_only=False`) take the first
+    candidate, and the user still confirms the plan.
     """
     req = replace(req, accessions=list(req.accessions), tags=list(req.tags))
     if not req.accessions and insp.accessions:
-        if len(insp.accessions) == 1 or not confident_only:
+        if insp.name_accession:
+            req.accessions = [insp.name_accession]
+        elif len(insp.accessions) == 1 or not confident_only:
             req.accessions = [insp.accessions[0]]
     if req.source is None and req.accessions:
         req.source = accession_source(req.accessions[0])
     if req.data_type is None:
-        req.data_type = insp.guessed_data_type()
+        req.data_type = insp.guessed_data_type() or (
+            accession_data_type(req.accessions[0]) if req.accessions else None)
     return req
+
+
+def extra_accessions(insp: Inspection, req: IngestRequest) -> list[str]:
+    """Accessions found in file names that the request doesn't list yet.
+
+    An NCBI download of `GCA_x` usually carries the RefSeq twin `GCF_x` too, and a
+    run folder names every run it holds; recording them lets any of them find the
+    dataset. They're secondary: the primary stays whatever was given or guessed.
+    """
+    return [a for a in insp.accessions if a not in req.accessions]
 
 
 def missing(req: IngestRequest) -> list[str]:
@@ -386,8 +401,10 @@ def _commit(cfg: Config, ds: Dataset, stage: Path, dest: Path) -> None:
 def _remove_source(p: Plan) -> list[str]:
     """Delete the source files that were copied in, then any directories left empty.
 
-    Only files biolog recorded are removed; anything else that appeared in the
-    source meanwhile is left alone and reported.
+    Only files biolog recorded are removed, plus the macOS metadata files
+    (`._*`, `.DS_Store`, `__MACOSX/`) that inspection left out: they only describe
+    files that have now moved. Anything else that appeared in the source meanwhile
+    is left alone and reported.
     """
     if p.inspection.single_file:
         try:
@@ -401,6 +418,16 @@ def _remove_source(p: Plan) -> list[str]:
             (p.src / f.path).unlink()
         except OSError as e:
             errors.append(f"could not remove {p.src / f.path}: {e}")
+    for rel in p.inspection.ignored:
+        target = p.src / rel.rstrip("/")
+        junk = ([target] if not rel.endswith("/") else
+                [Path(d) / n for d, _, names in os.walk(target) for n in names])
+        for path in junk:
+            if is_os_metadata(path):
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
     for dirpath, _, _ in sorted(os.walk(p.src, topdown=False), key=lambda t: -len(t[0])):
         try:
             os.rmdir(dirpath)
