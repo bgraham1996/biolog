@@ -1,6 +1,6 @@
 # Registry v1 — design
 
-Status: **phases 1–5 built 2026-12-18; 0.1.1 deployed on the server 2026-12-19** (CLI + API
+Status: **phases 1–5 built 2026-12-18; 0.1.2 deployed on the server 2026-12-19** (CLI + API
 service; see *As built*, *Findings* and *Deployment*). Still to test: a cross-disk read-set ingest.
 Phase 6 (ENA/NCBI lookup) to do. No board item yet.
 
@@ -474,7 +474,12 @@ On the LAN server (`bg@10.0.0.1`, Ubuntu, systemd 255):
   authentication. Checked from the Mac: every endpoint, 404s, 405 for writes, `/docs`.
 - **First dataset:** `GCA_000004695.1` (*D. discoideum*), registered with 0.1.1 after the fixes in
   *Findings*: GCA primary + GCF secondary, 11 files, 15 macOS files ignored, 9 published md5s
-  matched, full verify clean.
+  matched, full verify clean. (Registered before 0.1.2, so it has no title or source URL.)
+- **Upgraded to 0.1.2** the same day (`uv tool upgrade biolog`, then restart the service), and
+  `GCA_000015665.1` (*Prochlorococcus marinus* MIT 9515) registered with a plain
+  `biolog ~/ncbi_dataset -y`: both accessions, organism, taxid 167542, title and source URL all
+  filled automatically; 7 files, 10 macOS items ignored, 5 published md5s matched. Full verify of
+  the registry (2 datasets, 18 files) clean; found by API search from the Mac.
 - **Two operational lessons:**
   - Undoing a registration by hand went wrong: `mv <dataset> ~/incoming/` with no `~/incoming`
     renamed the dataset folder to `~/incoming`. No data was lost (all hashes re-checked) and it was

@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A registry for biological datasets on the LAN server: one directory per dataset under a data
 root, a `biolog.yaml` manifest in each (the source of truth), and a SQLite index rebuilt from
-them. CLI + read-only FastAPI, installed on the server as a uv tool. Status (2026-12-19): 0.1.1
-deployed on the LAN server (CLI + API service on :8765, first dataset registered; see the design
+them. CLI + read-only FastAPI, installed on the server as a uv tool. Status (2026-12-19): 0.1.2
+deployed on the LAN server (CLI + API service on :8765, 2 datasets registered; see the design
 doc's *Deployment* section). GitHub `bgraham1996/biolog`, branch `main`. Next: a cross-disk
 read-set test, then phase 6 (ENA/NCBI lookup). Docs: `README.md`,
 `project/design/registry.md`, `project/vault/docs/overview.md`, `project/vault/wiki/design.md`.

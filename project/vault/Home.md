@@ -26,4 +26,7 @@ read-only API.
   `main` and pushed to GitHub (`bgraham1996/biolog`).
 - 2026-12-19 — First real ingest found two gaps (macOS `._*` files recorded as data; the `GCF_`
   twin accession missed), fixed in 0.1.1. Deployed on the server: CLI, API service on :8765
-  (firewalled to the Mac's link), first dataset registered and verified. 231 tests.
+  (firewalled to the Mac's link), first dataset registered and verified.
+- 2026-12-19 — 0.1.2: an NCBI download needs no flags (GCA/GCF pair = one assembly; organism,
+  taxid and title read from the download's own report). Second dataset (*Prochlorococcus*)
+  registered with plain `-y`. 239 tests.
